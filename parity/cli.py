@@ -12,11 +12,12 @@ from .core import (
     compare,
     load_env,
     parse_required,
+    render_example,
     render_json,
     render_text,
 )
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -38,6 +39,17 @@ def build_parser() -> argparse.ArgumentParser:
     diff.add_argument(
         "--fail-on-drift", action="store_true",
         help="exit 1 if any error-severity drift is found (for CI)",
+    )
+
+    init = sub.add_parser("init", help="generate a safe .env.example from a .env file")
+    init.add_argument("source", type=Path, help="the .env file to use as a template")
+    init.add_argument(
+        "-o", "--output", type=Path, default=Path(".env.example"),
+        help="output path (default: .env.example)",
+    )
+    init.add_argument(
+        "--force", action="store_true",
+        help="overwrite the output file if it already exists",
     )
     return parser
 
@@ -66,6 +78,17 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(_render(changes, args.format, base, cand))
         if args.fail_on_drift and any(c.severity == "error" for c in changes):
             return 1
+        return 0
+    if args.command == "init":
+        if not args.source.exists():
+            print(f"error: source file not found: {args.source}", file=sys.stderr)
+            return 2
+        if args.output.exists() and not args.force:
+            print(f"error: {args.output} exists; use --force to overwrite", file=sys.stderr)
+            return 2
+        template = render_example(load_env(args.source))
+        args.output.write_text(template, encoding="utf-8")
+        print(f"wrote {args.output} ({template.count(chr(10))} lines, secrets blanked)")
         return 0
     return 2
 
