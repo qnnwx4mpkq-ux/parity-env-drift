@@ -7,6 +7,7 @@ from parity.core import (
     compare,
     parse_dotenv,
     parse_required,
+    render_example,
     render_json,
     render_text,
 )
@@ -93,3 +94,26 @@ def test_cli_required_gate(tmp_path):
     c.write_text("A=1\n", encoding="utf-8")
     r.write_text("A\nDATABASE_URL\n", encoding="utf-8")
     assert main(["diff", str(b), str(c), "--required", str(r), "--fail-on-drift"]) == 1
+
+
+
+def test_render_example_blanks_secret_values():
+    env = parse_dotenv("APP_NAME=demo\nDB_PASSWORD=sup3rs3cret\nAPI_KEY=abc123\nPORT=8080\n")
+    out = render_example(env)
+    assert "APP_NAME=demo" in out
+    assert "PORT=8080" in out
+    assert "DB_PASSWORD=" in out and "sup3rs3cret" not in out
+    assert "API_KEY=" in out and "abc123" not in out
+
+
+def test_cli_init_generates_example(tmp_path):
+    src = tmp_path / ".env"
+    src.write_text("APP_NAME=demo\nSECRET_TOKEN=verysecretvalue\n", encoding="utf-8")
+    out = tmp_path / ".env.example"
+    assert main(["init", str(src), "-o", str(out)]) == 0
+    content = out.read_text(encoding="utf-8")
+    assert "APP_NAME=demo" in content
+    assert "verysecretvalue" not in content
+    # second run without --force should refuse
+    assert main(["init", str(src), "-o", str(out)]) == 2
+    assert main(["init", str(src), "-o", str(out), "--force"]) == 0
